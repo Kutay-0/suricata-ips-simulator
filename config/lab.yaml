@@ -1,0 +1,138 @@
+# Suricata IPS lab ortamının simülasyondaki karşılığı.
+# Değerler OPNsense config.xml, OPNsense'in ürettiği suricata.yaml
+# ve lab'da yaptığımız ölçümlerden alındı.
+
+lab:
+  name: Suricata IPS Lab (OPNsense 26.7 + Suricata)
+  seed: 42                     # aynı seed -> her çalıştırmada aynı sonuç
+
+zones:
+  wan:
+    subnet: 10.0.2.0/24
+    interface: em0
+    description: VirtualBox NAT, internet çıkışı
+  lan:
+    subnet: 10.10.10.0/24
+    interface: em1
+    description: Saldırgan ağı (Kali)
+  dmz:
+    subnet: 192.168.20.0/24
+    interface: em2
+    description: Korunan sunucular (Metasploitable2 + DVWA)
+
+firewall:
+  name: OPNsense
+  interfaces:
+    wan: {if: em0, ip: dhcp}
+    lan: {if: em1, ip: 10.10.10.1}
+    dmz: {if: em2, ip: 192.168.20.1}
+
+hosts:
+  kali:
+    ip: 10.10.10.10
+    zone: lan
+    role: attacker
+    os: Kali Linux
+  metasploitable:
+    ip: 192.168.20.10
+    zone: dmz
+    role: target
+    os: Linux (Metasploitable2)
+    # A durumunda (Suricata kapalı) nmap -sS çıktısı: 23 açık port
+    open_tcp:
+      21: ftp
+      22: ssh
+      23: telnet
+      25: smtp
+      53: domain
+      80: http
+      111: rpcbind
+      139: netbios-ssn
+      445: microsoft-ds
+      512: exec
+      513: login
+      514: shell
+      1099: rmiregistry
+      1524: ingreslock
+      2049: nfs
+      2121: ccproxy-ftp
+      3306: mysql
+      5432: postgresql
+      5900: vnc
+      6000: X11
+      6667: irc
+      8009: ajp13
+      8180: unknown
+    # Lab'da -sV ve -O'yu ayrı çalıştırmadık; Metasploitable2'nin bilinen
+    # nmap çıktısından alındı (modellenmiş).
+    os_guess: Linux 2.6.9 - 2.6.33
+    versions:
+      21: vsftpd 2.3.4
+      22: OpenSSH 4.7p1 Debian 8ubuntu1
+      23: Linux telnetd
+      25: Postfix smtpd
+      53: ISC BIND 9.4.2
+      80: Apache httpd 2.2.8 ((Ubuntu) DAV/2)
+      111: rpcbind 2
+      139: Samba smbd 3.X - 4.X
+      445: Samba smbd 3.0.20-Debian
+      512: netkit-rsh rexecd
+      513: OpenBSD or Solaris rlogind
+      514: tcpwrapped
+      1099: GNU Classpath grmiregistry
+      1524: Metasploitable root shell
+      2049: nfs 2-4
+      2121: ProFTPD 1.3.1
+      3306: MySQL 5.0.51a-3ubuntu5
+      5432: PostgreSQL DB 8.3.0 - 8.3.7
+      5900: VNC (protocol 3.3)
+      6000: X11 (access denied)
+      6667: UnrealIRCd
+      8009: Apache Jserv (Protocol v1.3)
+      8180: Apache Tomcat/Coyote JSP engine 1.1
+    # Lab'da UDP taraması yapmadık; bu liste modellenmiştir.
+    open_udp:
+      53: domain
+      69: tftp
+      111: rpcbind
+      137: netbios-ns
+      2049: nfs
+
+suricata:
+  home_net: 192.168.20.0/24
+  monitored_zone: lan          # em1 üzerinde çalışıyor
+  modes:
+    "off": {inspect: false, inline: false, label: Kapalı}
+    ids: {inspect: true, inline: false, label: IDS (PCAP live, pasif)}
+    ips: {inspect: true, inline: true, label: IPS (Netmap, inline)}
+  enabled_rulesets:
+    - emerging-attack_response
+    - emerging-exploit
+    - emerging-policy
+    - emerging-scan
+    - emerging-sql
+    - emerging-web_server
+    - emerging-web_specific_apps
+  policies:
+    - name: IPS-drop-scan-web
+      priority: 0
+      rulesets: [emerging-scan, emerging-web_server]
+      match_action: alert
+      new_action: drop
+  # Kural bazında elle verilen aksiyonlar (config.xml'deki son durum)
+  rule_overrides:
+    - sid: 2010937
+      action: alert
+      reason: "S6 - meşru MySQL bağlantısını engelleyen yanlış pozitif"
+
+measurements:
+  # ping -c 50, Kali -> Metasploitable
+  ping_ms:
+    "off": {mean: 2.435, mdev: 0.467}
+    ids: {mean: 2.552, mdev: 0.596}
+    ips: {mean: 3.140, mdev: 0.556}
+  # ab -n 500 -c 10 http://192.168.20.10/
+  http_req_per_s:
+    "off": 190.55
+    ids: 185.62
+    ips: 177.08

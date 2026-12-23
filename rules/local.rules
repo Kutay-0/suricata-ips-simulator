@@ -1,0 +1,3 @@
+# Projede yazdığımız özel kural (S7).
+# Lab'da OPNsense'e yüklenmedi, sadece Kali'de offline test edildi; bu yüzden kapalı başlar.
+# alert http any any -> any any (msg:"LOCAL SQLi OR Tautology 1=1"; flow:to_server,established; http.uri; content:"OR"; nocase; pcre:"/or[\s+]+['\x22]?\d+['\x22]?[\s+]*(=|%3d)[\s+]*['\x22]?\d+/i"; sid:9000001; rev:1; classtype:web-application-attack;)
